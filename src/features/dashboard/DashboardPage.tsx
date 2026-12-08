@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarDays, Play, Plus, Timer } from 'lucide-react';
 import { ExerciseDetailModal } from '../../components/common/ExerciseDetailModal';
 import { ExerciseVisual } from '../../components/common/ExerciseVisual';
 import { WorkoutCard } from '../../components/common/WorkoutCard';
+import { calculateWorkoutSummary } from '../../engine/phase-resolver';
 import { getExerciseById } from '../../data/exercises/catalog';
 import {
   getTodayDayKey,
@@ -41,10 +42,13 @@ export const DashboardPage: React.FC = () => {
 
   const t = UI_STRINGS[locale].dashboard;
   const te = UI_STRINGS[locale].exercises;
-  const tn = UI_STRINGS[locale].nav;
   const todayKey = useMemo(() => getTodayDayKey(), []);
   const todayDef = WEEKLY_DEFINITIONS_BY_DAY[todayKey];
   const todayWeeklyPlan = weeklySchedule[todayKey] ?? todayDef.defaultWorkout;
+  const todayWeeklySummary = useMemo(
+    () => calculateWorkoutSummary(todayWeeklyPlan),
+    [todayWeeklyPlan]
+  );
   const signatureWorkout = presets[0]!;
   const otherPresets = presets.slice(1);
 
@@ -85,80 +89,46 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Mode Switcher + Compact Command Row */}
-      <div className="space-y-3">
-        <nav
-          aria-label="Training mode"
-          className="inline-flex items-center p-1 rounded-xl surface-card gap-1"
-        >
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              `px-3 py-1 rounded-lg text-xs font-bold no-underline transition-colors ${
-                isActive
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-muted-token hover:text-[var(--text-primary)]'
-              }`
-            }
+      {/* Compact Command Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-xl sm:text-2xl font-black m-0">{t.pageTitle}</h1>
+          {history.length > 0 && (
+            <span className="text-xs mono-readout text-muted-token">
+              {history.length} {t.statsSessionsShort} · {totalCompletedMinutes}{' '}
+              {t.statsMinutesShort}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQuickTimerOpen(true)}
+            data-testid="dashboard-quick-timer-btn"
+            className="surface-card hover:border-[var(--brand-accent)] font-bold px-3 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            {tn.modeStandard}
-          </NavLink>
-          <NavLink
-            to="/weekly"
-            data-testid="dashboard-weekly-mode-link"
-            className={({ isActive }) =>
-              `px-3 py-1 rounded-lg text-xs font-bold no-underline inline-flex items-center gap-1.5 transition-colors ${
-                isActive
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-muted-token hover:text-[var(--text-primary)]'
-              }`
-            }
+            <Timer className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+            <span>{t.quickTimerBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingWorkout(null);
+              navigate('/builder');
+            }}
+            className="surface-card hover:border-[var(--brand-accent)] font-bold px-3 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{tn.modeWeekly}</span>
-          </NavLink>
-        </nav>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="text-xl sm:text-2xl font-black m-0">{t.pageTitle}</h1>
-            {history.length > 0 && (
-              <span className="text-xs mono-readout text-muted-token">
-                {history.length} {t.statsSessionsShort} · {totalCompletedMinutes}{' '}
-                {t.statsMinutesShort}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setQuickTimerOpen(true)}
-              className="surface-card hover:border-[var(--brand-accent)] font-bold px-3 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Timer className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
-              <span>{t.quickTimerBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditingWorkout(null);
-                navigate('/builder');
-              }}
-              className="surface-card hover:border-[var(--brand-accent)] font-bold px-3 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
-              <span>{t.createCustomBtn}</span>
-            </button>
-          </div>
+            <Plus className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+            <span>{t.createCustomBtn}</span>
+          </button>
         </div>
       </div>
 
-      {/* Today's Weekly Split Quick Banner */}
-      <section className="surface-card rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 border-[var(--brand-accent)]/40">
-        <div className="space-y-0.5 min-w-0">
+      {/* Today's Scheduled Weekly Workout Strip */}
+      <section className="surface-card rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 border-[var(--brand-accent)]/45">
+        <div className="space-y-1 min-w-0">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--brand-accent)] inline-flex items-center gap-1.5">
             <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
             <span>
@@ -167,6 +137,13 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="text-sm sm:text-base font-black truncate">
             {todayWeeklyPlan.localizedName?.[locale] ?? todayWeeklyPlan.name}
+          </div>
+          <div className="text-xs mono-readout text-muted-token">
+            {todayWeeklyPlan.rounds}×{todayWeeklyPlan.exercises.length} ·{' '}
+            <strong className="text-[var(--brand-accent)] font-bold">
+              {formatHumanDuration(todayWeeklySummary.coreHiitSeconds, locale)}
+            </strong>{' '}
+            {t.coreHiitLabel}
           </div>
         </div>
 
@@ -189,6 +166,7 @@ export const DashboardPage: React.FC = () => {
           </button>
           <Link
             to="/weekly"
+            data-testid="dashboard-weekly-mode-link"
             className="surface-elevated hover:border-[var(--brand-accent)] px-3 py-2 rounded-lg text-xs font-bold no-underline inline-flex items-center gap-1.5 transition-colors"
           >
             <span>{t.weeklyBannerOpenBtn}</span>

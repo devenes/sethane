@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   DndContext,
   KeyboardSensor,
@@ -22,17 +22,20 @@ import { CSS as DndCSS } from '@dnd-kit/utilities';
 import {
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   GripVertical,
   Play,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { ExerciseDetailModal } from '../../components/common/ExerciseDetailModal';
 import { ExerciseVisual, MotionToggleButton } from '../../components/common/ExerciseVisual';
+import { NumberStepper } from '../../components/common/NumberStepper';
 import { EXERCISES_CATALOG, getExerciseById } from '../../data/exercises/catalog';
 import {
   computeWeeklyMuscleSets,
@@ -226,48 +229,32 @@ const WeeklySortableRow: React.FC<WeeklySortableRowProps> = ({
           </button>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <label
-                htmlFor={workInputId}
-                className="text-xs font-semibold text-muted-token whitespace-nowrap"
-              >
-                {tw.workSec}
-              </label>
-              <input
-                id={workInputId}
-                type="number"
-                min={5}
-                max={600}
-                value={item.workSeconds}
-                onChange={(e) =>
-                  onUpdate(index, { workSeconds: Math.max(5, Number(e.target.value) || 5) })
-                }
-                className="surface-card w-16 px-2 py-1 rounded-lg text-xs font-bold mono-readout text-center"
-              />
-            </div>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <NumberStepper
+              id={workInputId}
+              label={tw.workSec}
+              value={item.workSeconds}
+              min={5}
+              max={600}
+              step={5}
+              locale={locale}
+              compact
+              onChange={(val) => onUpdate(index, { workSeconds: val })}
+            />
 
-            <div className="flex items-center gap-1.5">
-              <label
-                htmlFor={restInputId}
-                className="text-xs font-semibold text-muted-token whitespace-nowrap"
-              >
-                {tw.restSec}
-              </label>
-              <input
-                id={restInputId}
-                type="number"
-                min={0}
-                max={600}
-                value={isLast ? 0 : item.restSeconds}
-                disabled={isLast}
-                onChange={(e) =>
-                  onUpdate(index, { restSeconds: Math.max(0, Number(e.target.value) || 0) })
-                }
-                className="surface-card w-16 px-2 py-1 rounded-lg text-xs font-bold mono-readout text-center disabled:opacity-45"
-              />
-            </div>
+            <NumberStepper
+              id={restInputId}
+              label={tw.restSec}
+              value={isLast ? 0 : item.restSeconds}
+              min={0}
+              max={600}
+              step={5}
+              locale={locale}
+              disabled={isLast}
+              compact
+              onChange={(val) => onUpdate(index, { restSeconds: val })}
+            />
           </div>
 
           {isLast && (
@@ -320,7 +307,6 @@ export const WeeklyProgramPage: React.FC = () => {
   const applyPresetSelectId = useId();
 
   const tw = UI_STRINGS[locale].weekly;
-  const tn = UI_STRINGS[locale].nav;
   const te = UI_STRINGS[locale].exercises;
   const tb = UI_STRINGS[locale].builder;
 
@@ -643,52 +629,22 @@ export const WeeklyProgramPage: React.FC = () => {
   };
 
   const maxMuscleSets = Math.max(18, ...Object.values(weeklyMuscleSets));
+  const coveredMuscleCount = TRACKED_WEEKLY_MUSCLES.filter(
+    (m) => (weeklyMuscleSets[m] ?? 0) > 0
+  ).length;
+  const pickerHasFilters = pickerQuery.trim().length > 0 || pickerMuscle !== 'all';
 
   return (
-    <div className="space-y-5" data-testid="weekly-program-page">
+    <div className="space-y-4" data-testid="weekly-program-page">
       <p role="status" className="visually-hidden">
         {liveAnnouncement}
       </p>
 
-      {/* Mode Switcher + Page Header */}
+      {/* Compact Action-First Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <nav
-            aria-label="Training mode"
-            className="inline-flex items-center p-1 rounded-xl surface-card gap-1"
-          >
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                `px-3 py-1 rounded-lg text-xs font-bold no-underline transition-colors ${
-                  isActive
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'text-muted-token hover:text-[var(--text-primary)]'
-                }`
-              }
-            >
-              {tn.modeStandard}
-            </NavLink>
-            <NavLink
-              to="/weekly"
-              className={({ isActive }) =>
-                `px-3 py-1 rounded-lg text-xs font-bold no-underline inline-flex items-center gap-1.5 transition-colors ${
-                  isActive
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'text-muted-token hover:text-[var(--text-primary)]'
-                }`
-              }
-            >
-              <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{tn.modeWeekly}</span>
-            </NavLink>
-          </nav>
-
-          <div className="flex flex-wrap items-baseline gap-2.5 pt-1">
-            <h1 className="text-xl sm:text-2xl font-black m-0">{tw.pageTitle}</h1>
-            <span className="text-xs text-muted-token font-semibold">{tw.subtitle}</span>
-          </div>
+        <div className="flex flex-wrap items-baseline gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-black m-0">{tw.pageTitle}</h1>
+          <span className="text-xs text-muted-token font-semibold">{tw.subtitle}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -721,64 +677,6 @@ export const WeeklyProgramPage: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* 7-Day Weekly Muscle Coverage Bar (Live-Calculated Across All 7 Days) */}
-      <section className="surface-card rounded-xl p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-token m-0 inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
-              <span>{tw.coverageHeading}</span>
-            </h2>
-            <span className="text-[11px] font-bold mono-readout text-[var(--brand-accent)]">
-              {tw.weeklyTotalHiitLabel}: {formatHumanDuration(weeklyTotals.coreHiitSeconds, locale)} ·{' '}
-              {weeklyTotals.totalSets} {tw.weeklyTotalSetsLabel}
-            </span>
-          </div>
-          <span className="text-[11px] font-semibold text-muted-token mono-readout">
-            {WEEKLY_DEFINITIONS_BY_DAY[selectedDay].dayLabel[locale]}:{' '}
-            {Array.from(activeDayMuscles)
-              .map((m) => getMuscleLabel(m, locale))
-              .join(' · ')}
-          </span>
-        </div>
-
-        <div
-          data-testid="weekly-muscle-coverage"
-          className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"
-        >
-          {TRACKED_WEEKLY_MUSCLES.map((muscle) => {
-            const sets = weeklyMuscleSets[muscle];
-            const pct = Math.min(100, Math.round((sets / maxMuscleSets) * 100));
-            const activeToday = activeDayMuscles.has(muscle);
-            return (
-              <div
-                key={muscle}
-                data-testid={`coverage-pill-${muscle}`}
-                className={`surface-elevated rounded-lg px-2.5 py-2 space-y-1.5 transition-colors ${
-                  activeToday ? 'border-[var(--brand-accent)]/70' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 text-xs">
-                  <span className="font-bold truncate">{getMuscleLabel(muscle, locale)}</span>
-                  <span className="mono-readout text-[11px] font-bold text-[var(--brand-accent)]">
-                    {sets}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 progress-fill"
-                    style={{ width: `${Math.max(10, pct)}%` }}
-                  />
-                </div>
-                <div className="text-[10px] mono-readout text-muted-token">
-                  {sets} {tw.coverageSetsUnit}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
 
       {/* Single-Row Accessible 7-Day Tablist + Stacked Searchable Tabpanels */}
       <div className="space-y-4">
@@ -927,111 +825,99 @@ export const WeeklyProgramPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Quick Day Parameters + Live Duration Readout */}
-                      <div className="pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          <div>
-                            <label
-                              htmlFor={roundsInputId}
-                              className="block text-[11px] font-semibold text-muted-token mb-1"
-                            >
-                              {tw.roundsLabel}
-                            </label>
-                            <input
+                      {/* Compact Duration Bar + Progressive Disclosure Timing Controls */}
+                      <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs mono-readout">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="font-bold">
+                              {selectedWorkout.rounds}×{selectedWorkout.exercises.length}
+                            </span>
+                            <span>
+                              <strong className="text-[var(--brand-accent)]">
+                                {formatHumanDuration(summary.coreHiitSeconds, locale)}
+                              </strong>{' '}
+                              <span className="text-muted-token">{tb.summaryCoreHiit}</span>
+                            </span>
+                            <span className="text-muted-token">
+                              · {formatHumanDuration(summary.totalSeconds, locale)}{' '}
+                              {tb.summaryTotalTime.toLowerCase()}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-sans font-semibold text-muted-token">
+                            {Array.from(activeDayMuscles)
+                              .map((m) => getMuscleLabel(m, locale))
+                              .join(' · ')}
+                          </span>
+                        </div>
+
+                        <details
+                          className="disclosure surface-elevated rounded-xl px-3.5 py-2.5"
+                          data-testid="weekly-timing-disclosure"
+                        >
+                          <summary className="flex items-center justify-between gap-2 text-xs font-bold select-none">
+                            <span className="inline-flex items-center gap-1.5">
+                              <ChevronDown
+                                className="disclosure-chevron w-3.5 h-3.5 text-muted-token"
+                                aria-hidden="true"
+                              />
+                              <SlidersHorizontal
+                                className="w-3.5 h-3.5 text-[var(--brand-accent)]"
+                                aria-hidden="true"
+                              />
+                              <span>{tw.timingSummaryLabel}</span>
+                            </span>
+                            <span className="text-[11px] mono-readout text-muted-token font-semibold">
+                              {selectedWorkout.rounds}× · {selectedWorkout.restBetweenRounds}s ·{' '}
+                              {selectedWorkout.warmupSeconds}s/{selectedWorkout.cooldownSeconds}s
+                            </span>
+                          </summary>
+
+                          <div className="pt-3 mt-2.5 border-t border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <NumberStepper
                               id={roundsInputId}
-                              data-testid="weekly-rounds-input"
-                              type="number"
+                              inputTestId="weekly-rounds-input"
+                              label={tw.roundsLabel}
+                              value={selectedWorkout.rounds}
                               min={1}
                               max={20}
-                              value={selectedWorkout.rounds}
-                              onChange={(e) =>
-                                handleMetaPatch({
-                                  rounds: Math.max(1, Number(e.target.value) || 1),
-                                })
-                              }
-                              className="surface-elevated w-full px-2.5 py-1.5 rounded-lg font-bold mono-readout text-xs text-center"
+                              step={1}
+                              locale={locale}
+                              onChange={(rounds) => handleMetaPatch({ rounds })}
                             />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor={roundRestInputId}
-                              className="block text-[11px] font-semibold text-muted-token mb-1"
-                            >
-                              {tw.roundRestLabel}
-                            </label>
-                            <input
+                            <NumberStepper
                               id={roundRestInputId}
-                              type="number"
+                              label={tw.roundRestLabel}
+                              value={selectedWorkout.restBetweenRounds}
                               min={0}
                               max={600}
-                              value={selectedWorkout.restBetweenRounds}
-                              onChange={(e) =>
-                                handleMetaPatch({
-                                  restBetweenRounds: Math.max(0, Number(e.target.value) || 0),
-                                })
+                              step={5}
+                              locale={locale}
+                              onChange={(restBetweenRounds) =>
+                                handleMetaPatch({ restBetweenRounds })
                               }
-                              className="surface-elevated w-full px-2.5 py-1.5 rounded-lg font-bold mono-readout text-xs text-center"
                             />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor={warmupInputId}
-                              className="block text-[11px] font-semibold text-muted-token mb-1"
-                            >
-                              {tw.warmupLabel}
-                            </label>
-                            <input
+                            <NumberStepper
                               id={warmupInputId}
-                              type="number"
-                              min={0}
-                              max={1800}
+                              label={tw.warmupLabel}
                               value={selectedWorkout.warmupSeconds}
-                              onChange={(e) =>
-                                handleMetaPatch({
-                                  warmupSeconds: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="surface-elevated w-full px-2.5 py-1.5 rounded-lg font-bold mono-readout text-xs text-center"
-                            />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor={cooldownInputId}
-                              className="block text-[11px] font-semibold text-muted-token mb-1"
-                            >
-                              {tw.cooldownLabel}
-                            </label>
-                            <input
-                              id={cooldownInputId}
-                              type="number"
                               min={0}
                               max={1800}
+                              step={15}
+                              locale={locale}
+                              onChange={(warmupSeconds) => handleMetaPatch({ warmupSeconds })}
+                            />
+                            <NumberStepper
+                              id={cooldownInputId}
+                              label={tw.cooldownLabel}
                               value={selectedWorkout.cooldownSeconds}
-                              onChange={(e) =>
-                                handleMetaPatch({
-                                  cooldownSeconds: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                              className="surface-elevated w-full px-2.5 py-1.5 rounded-lg font-bold mono-readout text-xs text-center"
+                              min={0}
+                              max={1800}
+                              step={15}
+                              locale={locale}
+                              onChange={(cooldownSeconds) => handleMetaPatch({ cooldownSeconds })}
                             />
                           </div>
-                        </div>
-
-                        <div className="lg:col-span-5 flex flex-wrap items-center justify-between gap-2 surface-elevated rounded-lg px-3 py-2 text-xs mono-readout">
-                          <div>
-                            <span className="text-muted-token">{tb.summaryCoreHiit}: </span>
-                            <strong className="text-[var(--brand-accent)]">
-                              {formatHumanDuration(summary.coreHiitSeconds, locale)}
-                            </strong>
-                          </div>
-                          <div>
-                            <span className="text-muted-token">{tb.summaryTotalTime}: </span>
-                            <strong>{formatHumanDuration(summary.totalSeconds, locale)}</strong>
-                          </div>
-                        </div>
+                        </details>
                       </div>
                     </section>
 
@@ -1163,6 +1049,66 @@ export const WeeklyProgramPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Collapsible 7-Day Weekly Muscle Coverage Summary (Below Primary Workout) */}
+      <details
+        className="disclosure surface-card rounded-xl p-3.5"
+        data-testid="weekly-coverage-disclosure"
+      >
+        <summary className="flex flex-wrap items-center justify-between gap-2 select-none">
+          <div className="flex flex-wrap items-center gap-2">
+            <ChevronDown
+              className="disclosure-chevron w-4 h-4 text-muted-token"
+              aria-hidden="true"
+            />
+            <Sparkles className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+            <span className="text-xs font-extrabold uppercase tracking-wider text-muted-token">
+              {tw.coverageHeading}
+            </span>
+          </div>
+          <span className="text-xs font-bold mono-readout text-[var(--brand-accent)]">
+            {coveredMuscleCount}/{TRACKED_WEEKLY_MUSCLES.length} {tw.coverageSummaryShort} ·{' '}
+            {formatHumanDuration(weeklyTotals.coreHiitSeconds, locale)} · {weeklyTotals.totalSets}{' '}
+            {tw.weeklyTotalSetsLabel}
+          </span>
+        </summary>
+
+        <div
+          data-testid="weekly-muscle-coverage"
+          className="pt-3 mt-3 border-t border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"
+        >
+          {TRACKED_WEEKLY_MUSCLES.map((muscle) => {
+            const sets = weeklyMuscleSets[muscle];
+            const pct = Math.min(100, Math.round((sets / maxMuscleSets) * 100));
+            const activeToday = activeDayMuscles.has(muscle);
+            return (
+              <div
+                key={muscle}
+                data-testid={`coverage-pill-${muscle}`}
+                className={`surface-elevated rounded-lg px-2.5 py-2 space-y-1.5 transition-colors ${
+                  activeToday ? 'border-[var(--brand-accent)]/70' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-xs">
+                  <span className="font-bold truncate">{getMuscleLabel(muscle, locale)}</span>
+                  <span className="mono-readout text-[11px] font-bold text-[var(--brand-accent)]">
+                    {sets}
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 progress-fill"
+                    style={{ width: `${Math.max(10, pct)}%` }}
+                  />
+                </div>
+                <div className="text-[10px] mono-readout text-muted-token">
+                  {sets} {tw.coverageSetsUnit}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </details>
+
       {/* Add Move Native Modal Dialog */}
       <dialog
         ref={pickerDialogRef}
@@ -1197,57 +1143,80 @@ export const WeeklyProgramPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="relative">
-            <label htmlFor={pickerSearchId} className="visually-hidden">
-              {tw.pickerSearchPlaceholder}
-            </label>
-            <Search
-              className="w-3.5 h-3.5 text-muted-token absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              id={pickerSearchId}
-              data-testid="weekly-picker-search"
-              type="search"
-              autoFocus
-              value={pickerQuery}
-              onChange={(e) => setPickerQuery(e.target.value)}
-              placeholder={tw.pickerSearchPlaceholder}
-              className="surface-elevated w-full pl-8.5 pr-3 py-2 rounded-lg text-xs font-medium"
-            />
-          </div>
+          <div role="search" className="space-y-2.5">
+            <div className="relative">
+              <label htmlFor={pickerSearchId} className="visually-hidden">
+                {tw.pickerSearchPlaceholder}
+              </label>
+              <Search
+                className="w-3.5 h-3.5 text-muted-token absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                id={pickerSearchId}
+                data-testid="weekly-picker-search"
+                type="search"
+                autoFocus
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={pickerQuery}
+                onChange={(e) => setPickerQuery(e.target.value)}
+                placeholder={tw.pickerSearchPlaceholder}
+                className="surface-elevated w-full pl-8.5 pr-3 py-2 rounded-lg text-xs font-medium"
+              />
+            </div>
 
-          <div className="flex flex-wrap gap-1">
-            <button
-              type="button"
-              onClick={() => setPickerMuscle('all')}
-              aria-pressed={pickerMuscle === 'all'}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                pickerMuscle === 'all'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {tw.pickerAllMuscles}
-            </button>
-            {TRACKED_WEEKLY_MUSCLES.map((m) => (
+            <div className="flex flex-wrap gap-1">
               <button
-                key={m}
                 type="button"
-                onClick={() => setPickerMuscle(m)}
-                aria-pressed={pickerMuscle === m}
+                onClick={() => setPickerMuscle('all')}
+                aria-pressed={pickerMuscle === 'all'}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  pickerMuscle === m
+                  pickerMuscle === 'all'
                     ? 'bg-emerald-500 text-slate-950'
                     : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
                 }`}
               >
-                {getMuscleLabel(m, locale)}
+                {tw.pickerAllMuscles}
               </button>
-            ))}
+              {TRACKED_WEEKLY_MUSCLES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPickerMuscle(m)}
+                  aria-pressed={pickerMuscle === m}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    pickerMuscle === m
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {getMuscleLabel(m, locale)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
+          {filteredCatalog.length === 0 ? (
+            <div className="surface-elevated rounded-xl p-6 text-center space-y-2.5">
+              <p className="text-xs font-semibold text-muted-token m-0">{tw.pickerNoMatches}</p>
+              {pickerHasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickerQuery('');
+                    setPickerMuscle('all');
+                  }}
+                  className="surface-card hover:border-[var(--brand-accent)] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>{tw.pickerClearFilters}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
             {filteredCatalog.map((ex) => {
               const countInDay = exerciseCountsInDay[ex.id] ?? 0;
               return (
@@ -1311,7 +1280,8 @@ export const WeeklyProgramPage: React.FC = () => {
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       </dialog>
 

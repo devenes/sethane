@@ -161,4 +161,61 @@ test.describe('SetHane Production Build E2E (/sethane/ subpath)', () => {
     await page.getByTestId('weekly-day-tab-tuesday').click();
     await expect(page.getByTestId('weekly-reset-day-btn')).toBeVisible();
   });
+
+  test('verifies simplified UX flows: Quick Timer total, filter resets, Builder undo, Player safe exit, and Settings controls', async ({
+    page,
+  }) => {
+    await page.goto('/sethane/');
+
+    // Quick Timer live total readout updates when switching presets
+    await page.getByTestId('dashboard-quick-timer-btn').click();
+    const quickModal = page.getByTestId('quick-timer-modal');
+    await expect(quickModal).toBeVisible();
+    await expect(quickModal.getByTestId('quick-timer-total')).toContainText(/4 dk 50 sn|4m 50s/);
+    await quickModal.getByRole('button', { name: /Tabata/i }).click();
+    await expect(quickModal.getByTestId('quick-timer-total')).toContainText(/3 dk 55 sn|3m 55s/);
+    await page.keyboard.press('Escape');
+
+    // Exercises empty state + 1-tap reset
+    await page.locator('header nav a[href="#/exercises"]').click();
+    await page.getByTestId('exercises-search-input').fill('zzznomatch');
+    await expect(page.getByTestId('exercises-empty-state')).toBeVisible();
+    await page.getByTestId('exercises-clear-filters-btn').click();
+    await expect(page.locator('[data-testid^="exercise-card-"]')).toHaveCount(40);
+
+    // Programs 1-tap filter
+    await page.locator('header nav a[href="#/workouts"]').click();
+    await page.getByTestId('workouts-filter-low-impact').click();
+    await expect(page.getByTestId('workout-card-beginner-low-impact-hiit')).toBeVisible();
+    await expect(page.getByTestId('workout-card-dumbbell-strength-15')).toHaveCount(0);
+
+    // Builder undoable clear
+    await page.locator('header nav a[href="#/builder"]').click();
+    await page.getByTestId('builder-clear-btn').click();
+    await expect(page.locator('[data-testid^="builder-item-"]')).toHaveCount(0);
+    await page.getByTestId('builder-undo-clear-btn').click();
+    await expect(page.locator('[data-testid^="builder-item-"]')).toHaveCount(6);
+
+    // Player remaining total & safe exit confirmation when active
+    await page.locator('header nav a[href="#/"]').click();
+    await page.getByTestId('workout-card-open-dumbbell-strength-15').click();
+    await expect(page.getByTestId('player-remaining-total')).toBeVisible();
+    await page.getByTestId('btn-start').click();
+    await page.getByTestId('btn-player-exit').click();
+    await expect(page.getByTestId('player-exit-confirm-dialog')).toBeVisible();
+    await page.getByTestId('player-exit-confirm-stay').click();
+    await expect(page.getByTestId('workout-player')).toBeVisible();
+    await page.getByTestId('btn-player-exit').click();
+    await page.getByTestId('player-exit-confirm-leave').click();
+    await expect(page.locator('h1')).toContainText(/Antrenman Seç|Ready to Train/);
+
+    // Settings segmented language switch & dependent audio controls
+    await page.locator('header nav a[href="#/settings"]').click();
+    await page.getByTestId('settings-locale-en').click();
+    await expect(page.locator('h1')).toHaveText('Settings');
+    await page.getByTestId('settings-sound-switch').click();
+    await expect(page.getByTestId('settings-countdown-switch')).toBeDisabled();
+    await page.getByTestId('settings-speech-switch').click();
+    await expect(page.getByTestId('settings-voice-section')).toHaveCount(0);
+  });
 });

@@ -17,6 +17,7 @@ import {
 } from '../../src/data/workouts/weekly-program';
 import { useWorkoutStore } from '../../src/stores/workout-store';
 import { useSettingsStore } from '../../src/stores/settings-store';
+import { UI_STRINGS } from '../../src/utils/i18n';
 import App from '../../src/app/App';
 
 describe('IndexedDB Persistence & JSON Backup Service', () => {
@@ -324,5 +325,179 @@ describe('7-Day Weekly Program Mode — Auto-Day Selection, Full Muscle Coverage
     await user.click(screen.getByTestId('weekly-reset-day-btn'));
     expect(await db.weeklySchedule.get('monday')).toBeUndefined();
     expect(screen.getAllByTestId(/^weekly-exercise-row-/)).toHaveLength(7);
+  });
+});
+
+describe('UI/UX Simplicity — Quick Timer, Filters, Undo, Safe Exit & Settings', () => {
+  beforeEach(async () => {
+    await db.customWorkouts.clear();
+    await db.history.clear();
+    await db.settings.clear();
+    await db.weeklySchedule.clear();
+    await useWorkoutStore.getState().hydrate();
+    await useSettingsStore.getState().setLocale('en');
+    await useSettingsStore.getState().updateSettings({
+      soundEnabled: true,
+      speechEnabled: true,
+      countdownBeepsEnabled: true,
+    });
+    window.location.hash = '#/';
+  });
+
+  it('shows live total duration in Quick Timer and supports stepper adjustments', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByTestId('dashboard-quick-timer-btn'));
+    const modal = screen.getByTestId('quick-timer-modal');
+    expect(modal).toHaveAttribute('open');
+    // Default: 35s work / 15s rest × 6 rounds + 5s prep = 290s = 4m 50s
+    expect(within(modal).getByTestId('quick-timer-total')).toHaveTextContent('4m 50s');
+
+    // Switch to Tabata (20/10 ×8 + 5s prep = 235s = 3m 55s)
+    await user.click(within(modal).getByRole('button', { name: /Tabata/i }));
+    expect(within(modal).getByTestId('quick-timer-total')).toHaveTextContent('3m 55s');
+  });
+
+  it('provides empty state and 1-tap reset in Exercises, plus 1-tap filters and direct Edit in Programs', async () => {
+    const store = useWorkoutStore.getState();
+    await store.saveCustomWorkout({
+      id: 'custom-direct-edit',
+      name: 'Direct Edit Flow',
+      prepareSeconds: 5,
+      warmupSeconds: 0,
+      rounds: 2,
+      restBetweenRounds: 30,
+      cooldownSeconds: 0,
+      exercises: [{ exerciseId: 'push-ups', workSeconds: 30, restSeconds: 0 }],
+    });
+
+    const user = userEvent.setup();
+    window.location.hash = '#/exercises';
+    render(<App />);
+
+    const searchInput = await screen.findByTestId('exercises-search-input');
+    await user.type(searchInput, 'zzz-no-such-exercise');
+    expect(screen.getByTestId('exercises-empty-state')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('exercises-clear-filters-btn'));
+    expect(screen.getAllByTestId(/^exercise-card-/)).toHaveLength(40);
+
+    // Switch to Programs page: filter presets and test direct Edit on custom workout
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
+    await user.click(within(primaryNav).getByRole('link', { name: /^Programs$/i }));
+    await user.click(await screen.findByTestId('workouts-filter-low-impact'));
+    expect(screen.getByTestId('workout-card-beginner-low-impact-hiit')).toBeInTheDocument();
+    expect(screen.getByTestId('workout-card-low-impact-fat-burn')).toBeInTheDocument();
+    expect(screen.queryByTestId('workout-card-dumbbell-strength-15')).not.toBeInTheDocument();
+
+    // Expand collapsed exercise chips on a preset card
+    const toggleChipsBtn = screen.getByTestId('workout-card-chips-toggle-beginner-low-impact-hiit');
+    expect(toggleChipsBtn).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggleChipsBtn);
+    expect(toggleChipsBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Direct 1-tap edit of saved custom workout opens Builder preloaded
+    await user.click(screen.getByTestId('workout-card-edit-custom-direct-edit'));
+    expect(await screen.findByTestId('builder-workout-name')).toHaveValue('Direct Edit Flow');
+
+    // Undoable Clear sequence in Builder
+    expect(screen.getAllByTestId(/^builder-item-/)).toHaveLength(1);
+    await user.click(screen.getByTestId('builder-clear-btn'));
+    expect(screen.queryAllByTestId(/^builder-item-/)).toHaveLength(0);
+    await user.click(screen.getByTestId('builder-undo-clear-btn'));
+    expect(screen.getAllByTestId(/^builder-item-/)).toHaveLength(1);
+  });
+
+  it('protects active workouts with safe exit confirmation, auto-pauses on exercise inspect, and hides mobile bottom nav on /player', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByTestId('mobile-bottom-nav')).toBeInTheDocument();
+    expect(within(screen.getByTestId('mobile-bottom-nav')).getAllByRole('link')).toHaveLength(5);
+
+    await user.click(screen.getByTestId('workout-card-open-dumbbell-strength-15'));
+    expect(await screen.findByTestId('workout-player')).toBeInTheDocument();
+    expect(screen.queryByTestId('mobile-bottom-nav')).not.toBeInTheDocument();
+    expect(screen.getByTestId('player-remaining-total')).toHaveTextContent(/left/i);
+
+    // Start workout, inspect an exercise -> auto-pauses
+    await user.click(screen.getByTestId('btn-start'));
+    expect(screen.getByTestId('btn-pause')).toBeInTheDocument();
+    await user.click(screen.getByTestId('player-inspect-exercise-0'));
+    expect(screen.getByTestId('exercise-detail-modal')).toHaveAttribute('open');
+    expect(screen.getByTestId('btn-resume')).toBeInTheDocument();
+    await user.click(screen.getByTestId('exercise-detail-close'));
+
+    // Exit while paused opens safe confirmation dialog
+    await user.click(screen.getByTestId('btn-player-exit'));
+    const confirmDialog = screen.getByTestId('player-exit-confirm-dialog');
+    expect(confirmDialog).toHaveAttribute('open');
+
+    // Staying keeps user in player
+    await user.click(screen.getByTestId('player-exit-confirm-stay'));
+    expect(screen.getByTestId('workout-player')).toBeInTheDocument();
+
+    // Confirming exit returns to Dashboard
+    await user.click(screen.getByTestId('btn-player-exit'));
+    await user.click(screen.getByTestId('player-exit-confirm-leave'));
+    expect(await screen.findByRole('heading', { name: /Ready to Train/i })).toBeInTheDocument();
+  });
+
+  it('uses segmented radios, dependent audio controls, and confirmed Clear Log in Settings', async () => {
+    await useWorkoutStore.getState().recordCompletedSession({
+      workoutId: 'full-body-hiit-10',
+      workoutName: '10-Minute Full Body HIIT',
+      durationSeconds: 600,
+      roundsCompleted: 2,
+      exercisesCount: 6,
+    });
+
+    const user = userEvent.setup();
+    window.location.hash = '#/settings';
+    render(<App />);
+
+    // Zero-click segmented language switch
+    await user.click(await screen.findByTestId('settings-locale-tr'));
+    expect(await screen.findByRole('heading', { name: /^Ayarlar$/i })).toBeInTheDocument();
+    await user.click(screen.getByTestId('settings-locale-en'));
+    expect(await screen.findByRole('heading', { name: /^Settings$/i })).toBeInTheDocument();
+
+    // Disabling sound disables dependent countdown switch
+    const soundSwitch = screen.getByTestId('settings-sound-switch');
+    const countdownSwitch = screen.getByTestId('settings-countdown-switch');
+    expect(countdownSwitch).not.toBeDisabled();
+    await user.click(soundSwitch);
+    expect(countdownSwitch).toBeDisabled();
+
+    // Disabling speech hides voice selector
+    expect(screen.getByTestId('settings-voice-section')).toBeInTheDocument();
+    await user.click(screen.getByTestId('settings-speech-switch'));
+    expect(screen.queryByTestId('settings-voice-section')).not.toBeInTheDocument();
+
+    // Clear Log requires confirmation before deleting history
+    await user.click(screen.getByTestId('btn-clear-history'));
+    const clearDialog = screen.getByTestId('settings-clear-history-dialog');
+    expect(clearDialog).toHaveAttribute('open');
+    expect(useWorkoutStore.getState().history).toHaveLength(1);
+
+    await user.click(screen.getByTestId('settings-confirm-clear-history'));
+    expect(useWorkoutStore.getState().history).toHaveLength(0);
+    expect(screen.getByTestId('btn-clear-history')).toBeDisabled();
+  });
+
+  it('maintains identical EN and TR localization key sets in UI_STRINGS', () => {
+    const collectKeys = (obj: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(obj)
+        .flatMap(([key, value]) => {
+          const full = prefix ? `${prefix}.${key}` : key;
+          if (value && typeof value === 'object') {
+            return collectKeys(value as Record<string, unknown>, full);
+          }
+          return [full];
+        })
+        .sort();
+
+    expect(collectKeys(UI_STRINGS.en)).toEqual(collectKeys(UI_STRINGS.tr));
   });
 });

@@ -43,7 +43,7 @@ export const AppLayout: React.FC = () => {
       '/exercises': `${t.nav.exercises} · SetHane`,
       '/builder': `${t.nav.builder} · SetHane`,
       '/settings': `${t.nav.settings} · SetHane`,
-      '/player': `Timer · SetHane`,
+      '/player': `${t.player.timerPageTitle} · SetHane`,
     };
     document.title = pageMap[location.pathname] ?? 'SetHane';
   }, [location.pathname, t]);
@@ -76,6 +76,8 @@ export const AppLayout: React.FC = () => {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const isPlayerRoute = location.pathname === '/player';
+
   const navItems = [
     { to: '/', label: t.nav.dashboard, icon: Play },
     { to: '/weekly', label: t.nav.weekly, icon: CalendarDays },
@@ -84,6 +86,9 @@ export const AppLayout: React.FC = () => {
     { to: '/builder', label: t.nav.builder, icon: Plus },
     { to: '/settings', label: t.nav.settings, icon: Settings },
   ];
+
+  // Mobile bottom bar uses 5 core training destinations for roomy tap targets; Settings lives in the top bar on mobile.
+  const mobileNavItems = navItems.filter((item) => item.to !== '/settings');
 
   return (
     <div className="min-h-dvh flex flex-col">
@@ -111,10 +116,8 @@ export const AppLayout: React.FC = () => {
                 to={to}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors no-underline ${
-                    isActive
-                      ? 'surface-elevated text-[var(--brand-accent)]'
-                      : 'text-muted-token hover:text-[var(--text-primary)]'
+                  `nav-link-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors no-underline border border-transparent ${
+                    isActive ? '' : 'text-muted-token hover:text-[var(--text-primary)]'
                   }`
                 }
               >
@@ -156,6 +159,21 @@ export const AppLayout: React.FC = () => {
                 <Sun className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
+
+            <NavLink
+              to="/settings"
+              aria-label={t.nav.settings}
+              data-testid="mobile-header-settings-link"
+              className={({ isActive }) =>
+                `md:hidden surface-elevated p-1.5 rounded-lg transition-colors inline-flex items-center justify-center no-underline ${
+                  isActive
+                    ? 'border-[var(--brand-accent)] text-[var(--brand-accent)]'
+                    : 'hover:border-[var(--brand-accent)]'
+                }`
+              }
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </NavLink>
           </div>
         </div>
       </header>
@@ -163,34 +181,39 @@ export const AppLayout: React.FC = () => {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 max-w-6xl w-full mx-auto px-4 py-5 pb-20 md:pb-10 focus:outline-none"
+        className={`flex-1 max-w-6xl w-full mx-auto px-4 py-5 focus:outline-none ${
+          isPlayerRoute ? 'pb-6 md:pb-10' : 'pb-20 md:pb-10'
+        }`}
       >
         <Outlet />
       </main>
 
-      <nav
-        ref={bottomNavRef}
-        aria-label="Mobile"
-        className="bottom-bar md:hidden surface-card border-t bottom-nav-safe"
-      >
-        <div className="grid grid-cols-6 gap-0.5 pt-1">
-          {navItems.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center py-1 px-1 rounded-lg text-[10px] font-bold no-underline ${
-                  isActive ? 'text-[var(--brand-accent)]' : 'text-muted-token'
-                }`
-              }
-            >
-              <Icon className="w-4 h-4 mb-0.5" aria-hidden="true" />
-              <span className="truncate max-w-full">{label}</span>
-            </NavLink>
-          ))}
-        </div>
-      </nav>
+      {!isPlayerRoute && (
+        <nav
+          ref={bottomNavRef}
+          aria-label="Mobile"
+          data-testid="mobile-bottom-nav"
+          className="bottom-bar md:hidden surface-card border-t bottom-nav-safe"
+        >
+          <div className="grid grid-cols-5 gap-0.5 pt-1">
+            {mobileNavItems.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `mobile-nav-link flex flex-col items-center justify-center py-1.5 px-1 rounded-lg text-[10px] font-bold no-underline ${
+                    isActive ? 'text-[var(--brand-accent)]' : 'text-muted-token'
+                  }`
+                }
+              >
+                <Icon className="w-4 h-4 mb-0.5" aria-hidden="true" />
+                <span className="truncate max-w-full">{label}</span>
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
 };

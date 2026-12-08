@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -31,6 +31,7 @@ import { wakeLockService } from '../../services/wake-lock/wake-lock-service';
 import { useSettingsStore } from '../../stores/settings-store';
 import { useWorkoutStore } from '../../stores/workout-store';
 import type { Exercise } from '../../types';
+import { useLightDismissDialog } from '../../utils/dialog';
 import { formatClock, formatHumanDuration } from '../../utils/format';
 import {
   getCategoryLabel,
@@ -193,6 +194,8 @@ export const WorkoutPlayerPage: React.FC = () => {
   const td = UI_STRINGS[locale].dashboard;
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const exitDialogRef = useRef<HTMLDialogElement>(null);
+  const exitDialogTitleId = useId();
   const engineRef = useRef<WorkoutTimerEngine | null>(null);
   const completionRecordedRef = useRef(false);
   const autoStartRef = useRef(false);
@@ -204,6 +207,9 @@ export const WorkoutPlayerPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [inspectedExercise, setInspectedExercise] = useState<Exercise | null>(null);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+
+  useLightDismissDialog(exitDialogRef, exitConfirmOpen);
 
   const handleEngineEvent = useCallback(
     (event: EngineEvent, state: SessionMachineState) => {
@@ -441,17 +447,37 @@ export const WorkoutPlayerPage: React.FC = () => {
     engineRef.current?.restart();
   }, []);
 
-  const handleExit = () => {
+  const confirmAndExit = useCallback(() => {
+    setExitConfirmOpen(false);
     speechService.cancel();
     engineRef.current?.stop();
     navigate('/');
+  }, [navigate]);
+
+  const handleExit = () => {
+    const status = engineRef.current?.getState().status ?? sessionState.status;
+    if (status === 'running' || status === 'paused') {
+      if (status === 'running') {
+        handlePause();
+      }
+      setExitConfirmOpen(true);
+      return;
+    }
+    confirmAndExit();
+  };
+
+  const handleInspectExercise = (exercise: Exercise) => {
+    if (engineRef.current?.getState().status === 'running') {
+      handlePause();
+    }
+    setInspectedExercise(exercise);
   };
 
   // Keyboard transport shortcuts (Space = Start/Pause/Resume, Arrows = Prev/Skip, R = Restart)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (inspectedExercise) return;
+      if (inspectedExercise || exitConfirmOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -487,7 +513,16 @@ export const WorkoutPlayerPage: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handlePause, handlePrevious, handleRestart, handleResume, handleSkip, handleStart, inspectedExercise]);
+  }, [
+    exitConfirmOpen,
+    handlePause,
+    handlePrevious,
+    handleRestart,
+    handleResume,
+    handleSkip,
+    handleStart,
+    inspectedExercise,
+  ]);
 
   const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
@@ -536,6 +571,10 @@ export const WorkoutPlayerPage: React.FC = () => {
         )
       : 0;
   const totalProgressPct = Math.round(sessionState.progressRatio * 100);
+  const remainingTotalSeconds = Math.max(
+    0,
+    Math.ceil((sessionState.totalDurationMs - sessionState.totalElapsedMs) / 1000)
+  );
 
   const workoutDisplayName = activeWorkout.localizedName?.[locale] ?? activeWorkout.name;
 
@@ -571,6 +610,11 @@ export const WorkoutPlayerPage: React.FC = () => {
               <span data-testid="player-exercise-indicator">
                 {t.exerciseCounter} {currentStep.exerciseIndex}/
                 {currentStep.totalExercisesInRound}
+              </span>
+            )}
+            {sessionState.status !== 'completed' && (
+              <span data-testid="player-remaining-total">
+                {formatClock(remainingTotalSeconds)} {t.remainingShort}
               </span>
             )}
             <span>{totalProgressPct}%</span>
@@ -641,6 +685,7 @@ export const WorkoutPlayerPage: React.FC = () => {
           <button
             type="button"
             onClick={handleExit}
+            data-testid="btn-player-exit"
             className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-800 text-rose-400 hover:border-rose-500/50 inline-flex items-center gap-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -670,7 +715,7 @@ export const WorkoutPlayerPage: React.FC = () => {
             <p className="text-slate-400 text-xs sm:text-sm m-0">{t.completedSub}</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-3 gap-2.5">
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
               <div className="text-[11px] text-slate-400 font-semibold">{t.roundCounter}</div>
               <div className="text-xl font-black mono-readout text-emerald-400">
@@ -678,7 +723,13 @@ export const WorkoutPlayerPage: React.FC = () => {
               </div>
             </div>
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
-              <div className="text-[11px] text-slate-400 font-semibold">Total</div>
+              <div className="text-[11px] text-slate-400 font-semibold">{t.exerciseCounter}</div>
+              <div className="text-xl font-black mono-readout text-white">
+                {activeWorkout.exercises.length}
+              </div>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
+              <div className="text-[11px] text-slate-400 font-semibold">{td.totalTimeLabel}</div>
               <div className="text-xl font-black mono-readout text-white">
                 {formatHumanDuration(Math.round(sessionState.totalDurationMs / 1000), locale)}
               </div>
@@ -713,7 +764,7 @@ export const WorkoutPlayerPage: React.FC = () => {
             >
               <button
                 type="button"
-                onClick={() => setInspectedExercise(visualExercise)}
+                onClick={() => handleInspectExercise(visualExercise)}
                 data-testid="player-visual-inspect"
                 aria-label={`${visualExercise.name[locale]} — ${UI_STRINGS[locale].exercises.viewDetails}`}
                 className="w-full text-left cursor-pointer bg-transparent border-0 p-0 text-inherit space-y-2 group"
@@ -806,7 +857,7 @@ export const WorkoutPlayerPage: React.FC = () => {
                   ) : currentExercise ? (
                     <button
                       type="button"
-                      onClick={() => setInspectedExercise(currentExercise)}
+                      onClick={() => handleInspectExercise(currentExercise)}
                       className="text-white hover:underline cursor-pointer bg-transparent border-0 p-0 font-inherit text-inherit"
                     >
                       {currentExercise.name[locale]}
@@ -818,7 +869,7 @@ export const WorkoutPlayerPage: React.FC = () => {
                 {nextExercise && (
                   <button
                     type="button"
-                    onClick={() => setInspectedExercise(nextExercise)}
+                    onClick={() => handleInspectExercise(nextExercise)}
                     data-testid="player-next-exercise"
                     className={`text-xs font-semibold ${phaseStyle.mutedText} hover:underline inline-flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0`}
                   >
@@ -986,7 +1037,7 @@ export const WorkoutPlayerPage: React.FC = () => {
                   {ex ? (
                     <button
                       type="button"
-                      onClick={() => setInspectedExercise(ex)}
+                      onClick={() => handleInspectExercise(ex)}
                       data-testid={`player-inspect-exercise-${idx}`}
                       aria-label={`${moveName} — ${UI_STRINGS[locale].exercises.viewDetails}`}
                       className="w-full flex items-center gap-3 text-left cursor-pointer bg-transparent border-0 p-0 text-inherit group"
@@ -1078,6 +1129,42 @@ export const WorkoutPlayerPage: React.FC = () => {
         locale={locale}
         onClose={() => setInspectedExercise(null)}
       />
+
+      {/* Safe Exit Confirmation Dialog for Active Workouts */}
+      <dialog
+        ref={exitDialogRef}
+        {...({ closedby: 'any' } as Record<string, unknown>)}
+        aria-labelledby={exitDialogTitleId}
+        onClose={() => setExitConfirmOpen(false)}
+        data-testid="player-exit-confirm-dialog"
+        className="surface-card rounded-2xl p-5 max-w-sm w-[calc(100%-2rem)] m-auto shadow-2xl text-left"
+      >
+        <div className="space-y-3.5">
+          <h2 id={exitDialogTitleId} className="text-base font-extrabold m-0">
+            {t.exitConfirmTitle}
+          </h2>
+          <p className="text-xs text-muted-token m-0">{t.exitConfirmBody}</p>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setExitConfirmOpen(false)}
+              autoFocus
+              data-testid="player-exit-confirm-stay"
+              className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-3.5 py-2 rounded-lg text-xs cursor-pointer transition-colors"
+            >
+              {t.exitConfirmStay}
+            </button>
+            <button
+              type="button"
+              onClick={confirmAndExit}
+              data-testid="player-exit-confirm-leave"
+              className="surface-elevated hover:border-rose-500 text-rose-500 font-bold px-3.5 py-2 rounded-lg text-xs cursor-pointer transition-colors"
+            >
+              {t.exitConfirmLeave}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 };
