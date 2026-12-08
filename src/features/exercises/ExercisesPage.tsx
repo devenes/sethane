@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Search } from 'lucide-react';
+import { Play, RotateCcw, Search } from 'lucide-react';
 import { ExerciseDetailModal } from '../../components/common/ExerciseDetailModal';
 import { ExerciseVisual, MotionToggleButton } from '../../components/common/ExerciseVisual';
 import { EXERCISES_CATALOG } from '../../data/exercises/catalog';
@@ -84,6 +84,19 @@ export const ExercisesPage: React.FC = () => {
     'low-impact',
   ];
 
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    categoryFilter !== 'all' ||
+    equipmentFilter !== 'all' ||
+    difficultyFilter !== 'all';
+
+  const resetFilters = () => {
+    setQuery('');
+    setCategoryFilter('all');
+    setEquipmentFilter('all');
+    setDifficultyFilter('all');
+  };
+
   return (
     <div className="space-y-4">
       {/* Compact Header + Motion Control */}
@@ -97,8 +110,8 @@ export const ExercisesPage: React.FC = () => {
         <MotionToggleButton locale={locale} />
       </div>
 
-      {/* Compact Single-Card Filter Strip */}
-      <div className="surface-card rounded-xl p-3 space-y-2.5">
+      {/* Compact Single-Card Search & Filter Strip */}
+      <div role="search" className="surface-card rounded-xl p-3 space-y-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
           <div className="sm:col-span-2 relative">
             <label htmlFor={searchInputId} className="visually-hidden">
@@ -110,10 +123,14 @@ export const ExercisesPage: React.FC = () => {
             />
             <input
               id={searchInputId}
+              data-testid="exercises-search-input"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className="surface-elevated w-full pl-8.5 pr-3 py-1.5 rounded-lg text-xs font-medium"
             />
           </div>
@@ -153,30 +170,61 @@ export const ExercisesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {categories.map((cat) => (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                aria-pressed={categoryFilter === cat}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                  categoryFilter === cat
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {cat === 'all' ? t.allCategories : getCategoryLabel(cat, locale)}
+              </button>
+            ))}
+          </div>
+
+          {hasActiveFilters && (
             <button
-              key={cat}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
-              aria-pressed={categoryFilter === cat}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                categoryFilter === cat
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
-              }`}
+              onClick={resetFilters}
+              data-testid="exercises-clear-filters-btn"
+              className="text-xs font-bold text-[var(--brand-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer bg-transparent border-0 px-1 py-1"
             >
-              {cat === 'all' ? t.allCategories : getCategoryLabel(cat, locale)}
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              <span>{t.clearFilters}</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
-      {/* Visual-First Exercise Grid */}
-      <div
-        data-testid="exercise-catalog-grid"
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"
-      >
+      {/* Visual-First Exercise Grid or Empty State */}
+      {filteredExercises.length === 0 ? (
+        <div
+          data-testid="exercises-empty-state"
+          className="surface-card rounded-xl p-8 text-center space-y-3"
+        >
+          <p className="text-sm font-extrabold m-0">{t.noMatchesTitle}</p>
+          <p className="text-xs text-muted-token m-0">{t.noMatchesHint}</p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{t.clearFilters}</span>
+          </button>
+        </div>
+      ) : (
+        <div
+          data-testid="exercise-catalog-grid"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5"
+        >
         {filteredExercises.map((exercise) => (
           <article
             key={exercise.id}
@@ -243,7 +291,8 @@ export const ExercisesPage: React.FC = () => {
             </div>
           </article>
         ))}
-      </div>
+        </div>
+      )}
 
       <ExerciseDetailModal
         exercise={selectedExercise}

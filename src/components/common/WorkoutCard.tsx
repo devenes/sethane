@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Copy, Play, Trash2 } from 'lucide-react';
+import { Copy, Edit3, Play, Trash2 } from 'lucide-react';
 import { calculateWorkoutSummary } from '../../engine/phase-resolver';
 import { getExerciseById } from '../../data/exercises/catalog';
 import type { Exercise, SupportedLocale, WorkoutPlan } from '../../types';
@@ -15,10 +15,13 @@ interface WorkoutCardProps {
   startLabelOverride?: string;
   testId?: string;
   onStart: (workout: WorkoutPlan) => void;
+  onEdit?: (workout: WorkoutPlan) => void;
   onDuplicate?: (workout: WorkoutPlan) => void;
   onDelete?: (workout: WorkoutPlan) => void;
   onInspectExercise?: (exercise: Exercise) => void;
 }
+
+const MAX_COLLAPSED_CHIPS = 4;
 
 export const WorkoutCard: React.FC<WorkoutCardProps> = ({
   workout,
@@ -27,16 +30,22 @@ export const WorkoutCard: React.FC<WorkoutCardProps> = ({
   startLabelOverride,
   testId,
   onStart,
+  onEdit,
   onDuplicate,
   onDelete,
   onInspectExercise,
 }) => {
+  const [chipsExpanded, setChipsExpanded] = useState(false);
   const td = UI_STRINGS[locale].dashboard;
   const tw = UI_STRINGS[locale].workoutsPage;
   const summary = calculateWorkoutSummary(workout);
   const displayName = workout.localizedName?.[locale] ?? workout.name;
   const visibleExercises = workout.exercises.slice(0, 6);
   const extraCount = Math.max(0, workout.exercises.length - 6);
+  const hiddenChipCount = Math.max(0, workout.exercises.length - MAX_COLLAPSED_CHIPS);
+  const displayedChipItems = chipsExpanded
+    ? workout.exercises
+    : workout.exercises.slice(0, MAX_COLLAPSED_CHIPS);
 
   return (
     <article
@@ -138,7 +147,7 @@ export const WorkoutCard: React.FC<WorkoutCardProps> = ({
       <div className="px-3.5 pt-2 pb-3.5 flex-1 flex flex-col justify-end gap-2">
         {onInspectExercise && workout.exercises.length > 0 && (
           <div className="flex flex-wrap gap-1">
-            {workout.exercises.map((item, idx) => {
+            {displayedChipItems.map((item, idx) => {
               const ex = getExerciseById(item.exerciseId);
               if (!ex) return null;
               return (
@@ -153,6 +162,17 @@ export const WorkoutCard: React.FC<WorkoutCardProps> = ({
                 </button>
               );
             })}
+            {hiddenChipCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setChipsExpanded((prev) => !prev)}
+                aria-expanded={chipsExpanded}
+                data-testid={`workout-card-chips-toggle-${workout.id}`}
+                className="px-2 py-0.5 rounded-md text-[11px] font-bold text-[var(--brand-accent)] hover:underline cursor-pointer bg-transparent border-0"
+              >
+                {chipsExpanded ? tw.showLessMoves : `+${hiddenChipCount} ${tw.showMoreMoves}`}
+              </button>
+            )}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs mono-readout text-muted-token">
@@ -182,6 +202,18 @@ export const WorkoutCard: React.FC<WorkoutCardProps> = ({
           <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
           <span>{startLabelOverride ?? td.startNow}</span>
         </button>
+
+        {onEdit && (
+          <button
+            type="button"
+            onClick={() => onEdit(workout)}
+            aria-label={`${tw.editBtn} ${workout.name}`}
+            data-testid={`workout-card-edit-${workout.id}`}
+            className="surface-elevated hover:border-[var(--brand-accent)] p-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center cursor-pointer transition-colors"
+          >
+            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        )}
 
         {onDuplicate && (
           <button

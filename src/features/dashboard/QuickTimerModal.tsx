@@ -1,7 +1,10 @@
-import React, { useId, useRef, useState } from 'react';
-import { Play, X } from 'lucide-react';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import { Clock, Play, X } from 'lucide-react';
+import { NumberStepper } from '../../components/common/NumberStepper';
+import { calculateWorkoutSummary } from '../../engine/phase-resolver';
 import type { SupportedLocale, WorkoutPlan } from '../../types';
 import { useLightDismissDialog } from '../../utils/dialog';
+import { formatHumanDuration } from '../../utils/format';
 import { UI_STRINGS } from '../../utils/i18n';
 
 interface QuickTimerModalProps {
@@ -12,10 +15,10 @@ interface QuickTimerModalProps {
 }
 
 const QUICK_PRESETS = [
-  { label: '20/10 ×8', work: 20, rest: 10, rounds: 8 },
-  { label: '35/15 ×6', work: 35, rest: 15, rounds: 6 },
-  { label: '40/20 ×5', work: 40, rest: 20, rounds: 5 },
-  { label: '45/15 ×4', work: 45, rest: 15, rounds: 4 },
+  { label: 'Tabata', detail: '20/10 ×8', work: 20, rest: 10, rounds: 8 },
+  { label: 'HIIT', detail: '35/15 ×6', work: 35, rest: 15, rounds: 6 },
+  { label: 'Classic', detail: '40/20 ×5', work: 40, rest: 20, rounds: 5 },
+  { label: 'Endure', detail: '45/15 ×4', work: 45, rest: 15, rounds: 4 },
 ] as const;
 
 export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
@@ -39,6 +42,23 @@ export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
   const t = UI_STRINGS[locale].quickTimer;
 
   useLightDismissDialog(dialogRef, open);
+
+  const previewSummary = useMemo(() => {
+    const safeWork = Math.max(5, Math.min(600, workSeconds));
+    const safeRest = Math.max(0, Math.min(600, restSeconds));
+    const safeRounds = Math.max(1, Math.min(50, rounds));
+    const safePrep = Math.max(0, Math.min(60, prepareSeconds));
+    return calculateWorkoutSummary({
+      id: 'quick-preview',
+      name: 'Quick Preview',
+      prepareSeconds: safePrep,
+      warmupSeconds: 0,
+      rounds: safeRounds,
+      restBetweenRounds: safeRest,
+      cooldownSeconds: 0,
+      exercises: [{ exerciseId: 'jumping-jacks', workSeconds: safeWork, restSeconds: 0 }],
+    });
+  }, [prepareSeconds, restSeconds, rounds, workSeconds]);
 
   const launchWith = (w: number, r: number, rnd: number, prep: number) => {
     const safeWork = Math.max(5, Math.min(600, w));
@@ -78,9 +98,10 @@ export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
       {...({ closedby: 'any' } as Record<string, unknown>)}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="surface-card rounded-xl p-5 max-w-sm w-[calc(100%-2rem)] m-auto shadow-2xl"
+      data-testid="quick-timer-modal"
+      className="surface-card rounded-2xl p-5 max-w-sm w-[calc(100%-2rem)] m-auto shadow-2xl"
     >
-      <div className="flex items-center justify-between gap-3 mb-3">
+      <div className="flex items-center justify-between gap-3 mb-3.5">
         <h2 id={titleId} className="text-base font-extrabold m-0">
           {t.title}
         </h2>
@@ -88,7 +109,7 @@ export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label={t.cancel}
-          className="surface-elevated p-1.5 rounded-lg cursor-pointer"
+          className="surface-elevated p-1.5 rounded-lg cursor-pointer hover:border-[var(--brand-accent)] transition-colors"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -96,91 +117,93 @@ export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
 
       {/* 1-Tap Quick Presets */}
       <div className="grid grid-cols-4 gap-1.5 mb-4">
-        {QUICK_PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={() => {
-              setWorkSeconds(p.work);
-              setRestSeconds(p.rest);
-              setRounds(p.rounds);
-            }}
-            className={`py-1.5 px-1 rounded-lg text-[11px] font-bold mono-readout cursor-pointer border transition-colors ${
-              workSeconds === p.work && restSeconds === p.rest && rounds === p.rounds
-                ? 'border-[var(--brand-accent)] text-[var(--brand-accent)] surface-elevated'
-                : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {p.label}
-          </button>
-        ))}
+        {QUICK_PRESETS.map((p) => {
+          const isSelected =
+            workSeconds === p.work && restSeconds === p.rest && rounds === p.rounds;
+          return (
+            <button
+              key={p.detail}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => {
+                setWorkSeconds(p.work);
+                setRestSeconds(p.rest);
+                setRounds(p.rounds);
+              }}
+              className={`py-1.5 px-1 rounded-lg text-center cursor-pointer border transition-colors ${
+                isSelected
+                  ? 'border-[var(--brand-accent)] text-[var(--brand-accent)] surface-elevated'
+                  : 'surface-elevated text-muted-token hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <div className="text-[10px] font-extrabold leading-tight">{p.label}</div>
+              <div className="text-[10px] font-bold mono-readout leading-tight mt-0.5">
+                {p.detail}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
-      <form onSubmit={handleLaunch} className="space-y-3.5">
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label htmlFor={workInputId} className="block text-xs font-semibold text-muted-token mb-1">
-              {t.workSeconds}
-            </label>
-            <input
-              id={workInputId}
-              type="number"
-              min={5}
-              max={600}
-              value={workSeconds}
-              onChange={(e) => setWorkSeconds(Number(e.target.value))}
-              className="surface-elevated w-full px-3 py-2 rounded-lg font-bold mono-readout text-sm"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor={restInputId} className="block text-xs font-semibold text-muted-token mb-1">
-              {t.restSeconds}
-            </label>
-            <input
-              id={restInputId}
-              type="number"
-              min={0}
-              max={600}
-              value={restSeconds}
-              onChange={(e) => setRestSeconds(Number(e.target.value))}
-              className="surface-elevated w-full px-3 py-2 rounded-lg font-bold mono-readout text-sm"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor={roundsInputId} className="block text-xs font-semibold text-muted-token mb-1">
-              {t.rounds}
-            </label>
-            <input
-              id={roundsInputId}
-              type="number"
-              min={1}
-              max={50}
-              value={rounds}
-              onChange={(e) => setRounds(Number(e.target.value))}
-              className="surface-elevated w-full px-3 py-2 rounded-lg font-bold mono-readout text-sm"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor={prepInputId} className="block text-xs font-semibold text-muted-token mb-1">
-              {t.prepareSeconds}
-            </label>
-            <input
-              id={prepInputId}
-              type="number"
-              min={0}
-              max={60}
-              value={prepareSeconds}
-              onChange={(e) => setPrepareSeconds(Number(e.target.value))}
-              className="surface-elevated w-full px-3 py-2 rounded-lg font-bold mono-readout text-sm"
-              required
-            />
-          </div>
+      <form onSubmit={handleLaunch} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <NumberStepper
+            id={workInputId}
+            label={t.workSeconds}
+            value={workSeconds}
+            min={5}
+            max={600}
+            step={5}
+            locale={locale}
+            onChange={setWorkSeconds}
+          />
+          <NumberStepper
+            id={restInputId}
+            label={t.restSeconds}
+            value={restSeconds}
+            min={0}
+            max={600}
+            step={5}
+            locale={locale}
+            onChange={setRestSeconds}
+          />
+          <NumberStepper
+            id={roundsInputId}
+            label={t.rounds}
+            value={rounds}
+            min={1}
+            max={50}
+            step={1}
+            locale={locale}
+            onChange={setRounds}
+          />
+          <NumberStepper
+            id={prepInputId}
+            label={t.prepareSeconds}
+            value={prepareSeconds}
+            min={0}
+            max={60}
+            step={5}
+            locale={locale}
+            onChange={setPrepareSeconds}
+          />
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-1">
+        {/* Live Total Duration Estimate */}
+        <div
+          data-testid="quick-timer-total"
+          className="surface-elevated rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs"
+        >
+          <span className="text-muted-token font-semibold inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[var(--brand-accent)]" aria-hidden="true" />
+            <span>{t.totalEstimate}</span>
+          </span>
+          <strong className="font-black mono-readout text-[var(--brand-accent)] text-sm">
+            {formatHumanDuration(previewSummary.totalSeconds, locale)}
+          </strong>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-0.5">
           <button
             type="button"
             onClick={onClose}
@@ -190,6 +213,7 @@ export const QuickTimerModal: React.FC<QuickTimerModalProps> = ({
           </button>
           <button
             type="submit"
+            data-testid="quick-timer-launch"
             className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-4 py-2 rounded-lg text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
